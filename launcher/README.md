@@ -9,7 +9,8 @@ Signing: `keystore.properties` here (not in git) points to the key in `~/.androi
 (`cp ~/.android/ravlauncher/keystore.properties .`). Every push to `main` builds a signed APK and publishes
 it as a GitHub release (`.github/workflows/release.yml`, version `<year>.<month>.<n>`, e.g. 2026.11.0).
 The launcher checks `ravlauncher.json` of the latest release on every Home press (and every 3 hours); when a newer one is out, an
-update button appears next to settings, and OK downloads and installs it.
+update button appears next to settings, and OK downloads and installs it. The first update asks to let
+Home install apps (`adb -s $TV shell appops set nl.tv.home REQUEST_INSTALL_PACKAGES allow` skips that).
 
 Build + install:
 ```sh
