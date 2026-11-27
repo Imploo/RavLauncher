@@ -5,6 +5,10 @@ Built and tested on a Philips 65OLED706 (Android TV). Set `TV` to your TV's adb 
 export TV=<tv-ip>:5555
 ```
 
+Signing: `keystore.properties` here (not in git) points to the key in `~/.android/ravlauncher`
+(`cp ~/.android/ravlauncher/keystore.properties .`). Every push to `main` builds a signed APK and publishes
+it as a GitHub release (`.github/workflows/release.yml`, version `<year>.<month>.<n>`, e.g. 2026.11.0).
+
 Build + install:
 ```sh
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home

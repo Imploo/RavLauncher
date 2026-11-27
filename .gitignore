@@ -7,3 +7,5 @@ local.properties
 *.apk
 *.keystore
 *.jks
+# signing: key lives in ~/.android/ravlauncher, never in git
+keystore.properties
