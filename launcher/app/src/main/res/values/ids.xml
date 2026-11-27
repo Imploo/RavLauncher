@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="wash_anim" type="id" />
+    <item name="wash_t" type="id" />
+    <item name="glow" type="id" />
+</resources>
