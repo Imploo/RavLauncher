@@ -70,6 +70,8 @@ class MainActivity : Activity() {
     private val tileViews = LinkedHashMap<String, View>()
     private var lastInput = SystemClock.uptimeMillis()
     private var resumed = false
+    /** True between onStop and onResume: an app was in front, so a Home press comes back to where we were. */
+    private var wasAway = false
 
     private lateinit var bokeh: BokehView
     private lateinit var glow: GlowView
@@ -302,6 +304,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        wasAway = true
         bokeh.running = false
         super.onStop()
     }
@@ -309,6 +312,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        wasAway = false
         lastInput = SystemClock.uptimeMillis()
         reloadApps()
         reloadTvData()
@@ -330,10 +334,13 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
-        // Home pressed while we are already in front: back to the first tile.
         hideIdle()
-        tileViews.values.firstOrNull()?.requestFocus()
-        tileScroll.glide.to(0)
+        // Home from an app: keep the focus where it was (the app tile, the poster you opened).
+        // Home pressed while we are already in front: back to the first tile.
+        if (!wasAway) {
+            tileViews.values.firstOrNull()?.requestFocus()
+            tileScroll.glide.to(0)
+        }
         // every Home press checks GitHub right away (also from an app: Home brings us back via onNewIntent)
         checkForUpdate(force = true)
     }
