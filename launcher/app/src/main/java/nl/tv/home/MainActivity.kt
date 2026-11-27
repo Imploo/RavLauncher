@@ -664,10 +664,10 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Round-robin over every channel of every app: all first items, then all second items, ... */
+    /** Round-robin over every channel of the apps in the tile column: all first items, then all second items, ... */
     private fun addMix() {
         val lists = snapshot.channels
-            .filter { ch -> apps.any { it.pkg == ch.pkg } }
+            .filter { ch -> isListed(ch.pkg) && apps.any { it.pkg == ch.pkg } }
             .mapNotNull { ch -> snapshot.programs[ch.id]?.takeIf { it.isNotEmpty() } }
         val seen = HashSet<String>()
         val mix = ArrayList<Program>()
@@ -710,7 +710,7 @@ class MainActivity : Activity() {
     private val TILE_ZOOM = 1.10f
     /** The app tile with focus: bigger, and with the glow. */
     private val TILE_FOCUS_ZOOM = 1.20f
-    /** Items in the Home overview (round-robin over every channel). */
+    /** Items in the Home overview (round-robin over the channels of the tile apps). */
     private val MIX_MAX = 30
     private val TILE_W = 76
     private val TILE_H = 43
