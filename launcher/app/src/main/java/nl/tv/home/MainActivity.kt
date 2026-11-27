@@ -315,8 +315,8 @@ class MainActivity : Activity() {
         checkForUpdate()
     }
 
-    /** Throttled by the updater (a few times a day); shows or hides the update button. */
-    private fun checkForUpdate() = updater.check { release ->
+    /** Throttled by the updater (a few times a day) unless [force]; shows or hides the update button. */
+    private fun checkForUpdate(force: Boolean = false) = updater.check(force) { release ->
         val show = release != null
         if (!show && updateBtn.hasFocus()) settingsBtn.requestFocus()
         updateBtn.visibility = if (show) View.VISIBLE else View.GONE
@@ -334,6 +334,8 @@ class MainActivity : Activity() {
         hideIdle()
         tileViews.values.firstOrNull()?.requestFocus()
         tileScroll.glide.to(0)
+        // every Home press checks GitHub right away (also from an app: Home brings us back via onNewIntent)
+        checkForUpdate(force = true)
     }
 
     @Deprecated("Deprecated in Java")
