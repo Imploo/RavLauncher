@@ -44,6 +44,8 @@ class MainActivity : Activity() {
         /** HDMI 2 on this Philips (hdmi_port=2). */
         const val SWITCH_INPUT = "com.mediatek.tvinput/.hdmi.HDMIInputService/HW6"
         const val IDLE_MS = 4 * 60 * 1000L
+        /** The update button stands out a little: the warm accent of the progress bars. */
+        const val UPDATE_TINT = 0xFFFFB46B.toInt()
 
         /** Order of the app tiles; installed apps not listed here follow alphabetically. */
         val PREFERRED = listOf(
@@ -79,6 +81,9 @@ class MainActivity : Activity() {
     private lateinit var clock: TextView
     private lateinit var switchBtn: View
     private lateinit var settingsBtn: View
+    /** Shown only when a newer RavLauncher release is on GitHub; OK downloads and installs it. */
+    private lateinit var updateBtn: ImageView
+    private val updater by lazy { Updater(applicationContext) }
     private lateinit var idleOverlay: FrameLayout
     private lateinit var idleClock: TextView
 
@@ -147,7 +152,10 @@ class MainActivity : Activity() {
         switchBtn = roundButton(R.drawable.ic_gamepad) { openSwitch() }
         settingsBtn = roundButton(R.drawable.ic_settings) { openSettings() }
         settingsBtn.setOnLongClickListener { nextFont(); true }
+        updateBtn = roundButton(R.drawable.ic_update, UPDATE_TINT) { updater.available?.let { updater.install(it) } }
+        updateBtn.visibility = View.GONE
         header.addView(switchBtn, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
+        header.addView(updateBtn, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
         header.addView(settingsBtn, LinearLayout.LayoutParams(dp(36), dp(36)))
         right.addView(header, LinearLayout.LayoutParams(-1, dp(HEADER_H)))
 
@@ -186,8 +194,9 @@ class MainActivity : Activity() {
         tick.run()
     }
 
-    private fun roundButton(icon: Int, onClick: () -> Unit): View = ImageView(this).apply {
+    private fun roundButton(icon: Int, tint: Int = Color.WHITE, onClick: () -> Unit): ImageView = ImageView(this).apply {
         setImageResource(icon)
+        setColorFilter(tint)
         setPadding(dp(8), dp(8), dp(8), dp(8))
         alpha = 0.75f
         isFocusable = true
@@ -195,15 +204,18 @@ class MainActivity : Activity() {
         setOnClickListener { onClick() }
         setOnFocusChangeListener { v, has ->
             (v.background as GradientDrawable).setColor(if (has) 0xFFFFFFFF.toInt() else 0x22FFFFFF)
-            (v as ImageView).setColorFilter(if (has) 0xFF101020.toInt() else Color.WHITE)
+            (v as ImageView).setColorFilter(if (has) 0xFF101020.toInt() else tint)
             v.alpha = if (has) 1f else 0.75f
         }
         setOnKeyListener { v, code, ev ->
             if (ev.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-            val other = if (v === switchBtn) settingsBtn else switchBtn
+            // left/right cycle through the visible header buttons
+            val buttons = listOf(switchBtn, updateBtn, settingsBtn).filter { it.visibility == View.VISIBLE }
+            val i = buttons.indexOf(v)
             when (code) {
                 KeyEvent.KEYCODE_DPAD_DOWN -> { (firstPanelFocusable() ?: selectedTile())?.requestFocus(); true }
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> { other.requestFocus(); true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { buttons[(i - 1 + buttons.size) % buttons.size].requestFocus(); true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { buttons[(i + 1) % buttons.size].requestFocus(); true }
                 KeyEvent.KEYCODE_DPAD_UP -> true
                 else -> false
             }
@@ -300,6 +312,14 @@ class MainActivity : Activity() {
         lastInput = SystemClock.uptimeMillis()
         reloadApps()
         reloadTvData()
+        checkForUpdate()
+    }
+
+    /** Throttled by the updater (a few times a day); shows or hides the update button. */
+    private fun checkForUpdate() = updater.check { release ->
+        val show = release != null
+        if (!show && updateBtn.hasFocus()) settingsBtn.requestFocus()
+        updateBtn.visibility = if (show) View.VISIBLE else View.GONE
     }
 
     override fun onPause() {
@@ -319,7 +339,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         // Home never closes. From the panel, Back returns to the app list.
-        if (currentFocus?.let { isInside(it, panel) || it == switchBtn || it == settingsBtn } == true) {
+        if (currentFocus?.let { isInside(it, panel) || it == switchBtn || it == settingsBtn || it == updateBtn } == true) {
             selectedTile()?.requestFocus()
         }
     }
@@ -356,6 +376,7 @@ class MainActivity : Activity() {
             val now = Date()
             clock.text = timeFmt.format(now)
             if (resumed && idleOverlay.visibility != View.VISIBLE && SystemClock.uptimeMillis() - lastInput > IDLE_MS) showIdle()
+            if (resumed) checkForUpdate()
             if (idleOverlay.visibility == View.VISIBLE) {
                 idleClock.text = timeFmt.format(now)
                 if (SystemClock.uptimeMillis() - lastIdleMove > 60_000) moveIdleClock()
@@ -808,11 +829,13 @@ class MainActivity : Activity() {
         tileColumn.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         switchBtn.isFocusable = false
         settingsBtn.isFocusable = false
+        updateBtn.isFocusable = false
         renderPanel(pkg)
         panelRows.getOrNull(j)?.getChildAt(0)?.let { it.requestFocus(); scrollPanelToRowOf(it) }
         tileColumn.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         switchBtn.isFocusable = true
         settingsBtn.isFocusable = true
+        updateBtn.isFocusable = true
         markMovingRow()
     }
 

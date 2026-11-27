@@ -8,6 +8,8 @@ export TV=<tv-ip>:5555
 Signing: `keystore.properties` here (not in git) points to the key in `~/.android/ravlauncher`
 (`cp ~/.android/ravlauncher/keystore.properties .`). Every push to `main` builds a signed APK and publishes
 it as a GitHub release (`.github/workflows/release.yml`, version `<year>.<month>.<n>`, e.g. 2026.11.0).
+The launcher checks `ravlauncher.json` of the latest release a few times a day; when a newer one is out, an
+update button appears next to settings, and OK downloads and installs it.
 
 Build + install:
 ```sh

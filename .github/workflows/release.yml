@@ -1,6 +1,7 @@
 name: RavLauncher release
 
-# Every push to main builds a signed APK and publishes it as a GitHub release.
+# Every push to main builds a signed APK and publishes it as a GitHub release, with ravlauncher.json:
+# the app's updater reads releases/latest/download/ravlauncher.json and offers newer versions.
 # Version: <year>.<month>.<n>, n counts up within the month (2026.11.0, 2026.11.1, ..., 2026.12.0).
 # versionCode is the commit count (see launcher/app/build.gradle.kts).
 
@@ -90,13 +91,20 @@ jobs:
           apk="RavLauncher-$name.apk"
           cp app/build/outputs/apk/release/app-release.apk "$apk"
 
+          # update manifest read by the app (Updater.kt) from releases/latest/download/ravlauncher.json
+          code=$(jq -r '.elements[0].versionCode' app/build/outputs/apk/release/output-metadata.json)
+          jq -n --argjson code "$code" --arg name "$name" \
+            --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/download/$tag/$apk" \
+            '{versionCode: $code, versionName: $name, url: $url}' > ravlauncher.json
+          cat ravlauncher.json
+
           prev=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
           if [ -n "$prev" ]; then
             git log --no-merges --format='- %s' "$prev..HEAD" | head -n 30 > notes.md
           else
             git log --no-merges --format='- %s' -n 10 > notes.md
           fi
-          { echo "versionCode $(git rev-list --count HEAD)"; echo; cat notes.md; } > notes-full.md
+          { echo "versionCode $code"; echo; cat notes.md; } > notes-full.md
 
-          gh release create "$tag" "$apk" \
+          gh release create "$tag" "$apk" ravlauncher.json \
             --target "$(git rev-parse HEAD)" --title "RavLauncher $name" --notes-file notes-full.md --latest
