@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.media.tv.TvContract
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -896,9 +897,22 @@ class MainActivity : Activity() {
             text = c.title
             textSize = 12f
             setTextColor(0xD9FFFFFF.toInt())
-            maxLines = 1
+            isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
             setShadowLayer(dp(4).toFloat(), 0f, dp(1).toFloat(), 0xFF000000.toInt())
+        }
+        // stay on a poster for a moment and its full title scrolls by (the same as RavTube)
+        val startMarquee = Runnable {
+            if (!card.hasFocus()) return@Runnable
+            // smooth scrolling text: no hinting (glyph widths snapped per pixel make it wobble), subpixel
+            // positioning, and its own layer so it moves as one image
+            label.paint.isSubpixelText = true
+            if (Build.VERSION.SDK_INT >= 29) label.paint.hinting = android.graphics.Paint.HINTING_OFF
+            label.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            label.ellipsize = TextUtils.TruncateAt.MARQUEE
+            label.marqueeRepeatLimit = -1
+            label.isHorizontalFadingEdgeEnabled = true
+            label.isSelected = true
         }
         posterBox.addView(label, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
             setMargins(dp(12), 0, dp(12), dp(if (c.progress >= 0f) 12 else 10))
@@ -925,6 +939,14 @@ class MainActivity : Activity() {
             animateWash(card, img, if (has) 0f else 1f)
             posterBox.animate().scaleX(if (has) CARD_ZOOM else 1f).scaleY(if (has) CARD_ZOOM else 1f).setDuration(160).start()
             label.setTextColor(if (has) Color.WHITE else 0xD9FFFFFF.toInt())
+            main.removeCallbacks(startMarquee)
+            if (has) {
+                main.postDelayed(startMarquee, 1000)
+            } else {
+                label.isSelected = false
+                label.ellipsize = TextUtils.TruncateAt.END
+                label.setLayerType(View.LAYER_TYPE_NONE, null)
+            }
             if (has) {
                 scrollPanelToRowOf(card)
                 (card.parent?.parent as? SlotScrollView)?.let { sv ->
