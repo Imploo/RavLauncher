@@ -16,8 +16,9 @@ import kotlin.random.Random
  * Soft drifting bokeh balls over a dark gradient. 5 fps, no blur, pre-built shaders.
  * Low alpha and constant motion keep it OLED-friendly. Paused while the activity is stopped.
  *
- * Slow on purpose: a quarter of the old speed at a quarter of the old frame rate, so each frame still moves a ball
- * at most ~0.7 dp (no visible steps) while the launcher redraws 4x less (it used 14-27% CPU doing nothing).
+ * Slow on purpose: an eighth of the old speed at a quarter of the old frame rate, so each frame moves a ball at most
+ * ~0.35 dp (a quarter speed at ~0.7 dp still showed small steps when you looked for them) while the launcher
+ * redraws 4x less (it used 14-27% CPU doing nothing).
  */
 class BokehView(ctx: Context) : View(ctx) {
 
@@ -90,7 +91,7 @@ class BokehView(ctx: Context) : View(ctx) {
     private companion object {
         /** 5 frames a second. */
         const val FRAME_MS = 200L
-        /** A quarter of the original drift (which ran at 20 fps): the step per frame stays the same. */
-        const val SPEED = 0.25f
+        /** An eighth of the original drift (which ran at 20 fps): half the step per frame it had then. */
+        const val SPEED = 0.125f
     }
 }
