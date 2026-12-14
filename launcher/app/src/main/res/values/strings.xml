@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="scale_fix_label">Beeld herstellen (rode toets)</string>
-    <string name="scale_fix_description">Staat een video klein in het midden van het scherm? Druk op de rode toets: het beeld zoomt heel even in en uit, en de tv schaalt de video weer goed.</string>
+    <string name="scale_fix_description">Staat een video klein in het midden van het scherm? Druk op de rode toets: het beeld wordt heel even iets kleiner, en de tv schaalt de video weer goed.</string>
     <string name="scale_fix_done">Beeld hersteld</string>
+    <string name="scale_fix_no_permission">Beeld herstellen mag nog niet: geef RavLauncher eenmalig WRITE_SECURE_SETTINGS via adb</string>
 </resources>

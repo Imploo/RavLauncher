@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- self-update from GitHub releases (Updater.kt) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- red key: change the screen size for a moment (ScaleFixService); granted once with adb pm grant -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <application
@@ -38,7 +40,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
-        <!-- red key: zoom in and out for a moment, so the TV scales a video that plays small again -->
+        <!-- red key: shrink the screen for a moment, so the TV scales a video that plays small again -->
         <service
             android:name=".ScaleFixService"
             android:exported="true"

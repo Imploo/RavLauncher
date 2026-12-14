@@ -1,9 +1,12 @@
 package nl.tv.home
 
 import android.accessibilityservice.AccessibilityService
+import android.graphics.Point
+import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.Display
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
@@ -11,12 +14,14 @@ import android.widget.Toast
 /**
  * Fixes the Philips firmware bug where a video (HBO, RavTube, ...) sometimes plays unscaled: a 1080p picture,
  * small in the middle of the 4K panel. Android places the video full screen; the TV's video scaler just
- * doesn't scale it. Any change of the video layer's geometry makes the firmware scale it again.
+ * doesn't scale it.
  *
- * The red key on the remote zooms the whole screen in by 2 % for a moment (accessibility magnification) and
- * back. That changes the geometry of every layer, the video of whatever app is playing included.
+ * The red key makes Android's screen 2 px smaller for a moment and puts it back (like `adb shell wm size
+ * 1920x1078` + `wm size reset`); after that the firmware scales the video again. Zooming in with
+ * accessibility magnification does not help: the firmware only recovers when the picture gets smaller.
  *
- * Turn on once: Settings → Accessibility → Beeld herstellen (rode toets).
+ * Needs, once: Settings → Accessibility → Beeld herstellen (rode toets), and
+ * `adb shell pm grant nl.tv.home android.permission.WRITE_SECURE_SETTINGS` (changing the screen size).
  */
 class ScaleFixService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
@@ -30,16 +35,46 @@ class ScaleFixService : AccessibilityService() {
 
     private fun nudge() {
         if (nudging) return
-        val magnification = magnificationController
+        val size = physicalSize() ?: return
         nudging = true
-        val zoomed = magnification.setScale(NUDGE_SCALE, false)
-        Log.d(TAG, "Nudge: magnified to $NUDGE_SCALE: $zoomed")
+        if (!setForcedSize(size.x, size.y - NUDGE_PX)) {
+            nudging = false
+            Toast.makeText(this, R.string.scale_fix_no_permission, Toast.LENGTH_LONG).show()
+            return
+        }
         main.postDelayed({
-            magnification.reset(false)
+            clearForcedSize()
             nudging = false
             Toast.makeText(this, R.string.scale_fix_done, Toast.LENGTH_SHORT).show()
         }, NUDGE_MS)
     }
+
+    /** The display's real size, e.g. 1920x1080 (not the app area). */
+    private fun physicalSize(): Point? {
+        val display = getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY) ?: return null
+        val mode = display.mode
+        return Point(mode.physicalWidth, mode.physicalHeight)
+    }
+
+    // The `wm` command talks to WindowManagerService with this app's WRITE_SECURE_SETTINGS. (Its hidden
+    // IWindowManager methods are refused to apps by reflection on Android 11.)
+    private fun setForcedSize(width: Int, height: Int): Boolean = wm("size", "${width}x$height")
+
+    private fun clearForcedSize() {
+        wm("size", "reset")
+    }
+
+    private fun wm(vararg args: String): Boolean =
+        try {
+            val process = ProcessBuilder(listOf("wm") + args).redirectErrorStream(true).start()
+            val out = process.inputStream.bufferedReader().readText().trim()
+            val ok = process.waitFor() == 0 && !out.contains("Exception") && !out.contains("rror")
+            Log.d(TAG, "wm ${args.joinToString(" ")}: ok=$ok $out")
+            ok
+        } catch (e: Throwable) {
+            Log.w(TAG, "wm ${args.joinToString(" ")} failed: $e")
+            false
+        }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
 
@@ -47,13 +82,13 @@ class ScaleFixService : AccessibilityService() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
-        if (nudging) magnificationController.reset(false)
+        if (nudging) clearForcedSize()
         super.onDestroy()
     }
 
     private companion object {
         const val TAG = "ScaleFix"
-        const val NUDGE_SCALE = 1.02f
-        const val NUDGE_MS = 300L
+        const val NUDGE_PX = 2
+        const val NUDGE_MS = 1000L
     }
 }
