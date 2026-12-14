@@ -40,9 +40,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
-        <!-- red key: shrink the screen for a moment, so the TV scales a video that plays small again -->
+        <!-- red key: shrink the screen for a moment, so the TV scales a video that plays small again.
+             Its own process: it filters every key, and on the launcher's main thread a key-up would wait
+             behind a panel render; Android then sees the key held and auto-repeats it (extra tile steps). -->
         <service
             android:name=".ScaleFixService"
+            android:process=":scalefix"
             android:exported="true"
             android:label="@string/scale_fix_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
