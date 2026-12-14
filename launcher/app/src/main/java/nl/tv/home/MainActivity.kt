@@ -561,6 +561,9 @@ class MainActivity : Activity() {
     private fun makeTile(app: App): View {
         val tile = FrameLayout(this).apply {
             id = View.generateViewId()
+            // dimmed tiles (alpha 0.6) would each get an offscreen layer on every frame, and the bokeh background
+            // redraws the screen 20 times a second; fading the tile's parts on their own looks the same
+            forceHasOverlappingRendering(false)
             isFocusable = true
             setTag(R.id.glow, this)
             alpha = 0.6f
