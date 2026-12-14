@@ -13,8 +13,11 @@ import kotlin.math.max
 import kotlin.random.Random
 
 /**
- * Soft drifting bokeh balls over a dark gradient. ~20 fps, no blur, pre-built shaders.
+ * Soft drifting bokeh balls over a dark gradient. 5 fps, no blur, pre-built shaders.
  * Low alpha and constant motion keep it OLED-friendly. Paused while the activity is stopped.
+ *
+ * Slow on purpose: a quarter of the old speed at a quarter of the old frame rate, so each frame still moves a ball
+ * at most ~0.7 dp (no visible steps) while the launcher redraws 4x less (it used 14-27% CPU doing nothing).
  */
 class BokehView(ctx: Context) : View(ctx) {
 
@@ -52,7 +55,7 @@ class BokehView(ctx: Context) : View(ctx) {
                     intArrayOf(withAlpha(color, a), withAlpha(color, a * 0.85f), withAlpha(color, a * 0.45f), Color.TRANSPARENT),
                     floatArrayOf(0f, 0.7f, 0.9f, 1f), Shader.TileMode.CLAMP)
             }
-            val speed = (4 + rnd.nextFloat() * 10) * d // px per second
+            val speed = (4 + rnd.nextFloat() * 10) * d * SPEED // px per second; same spread as before, slower
             val angle = rnd.nextFloat() * 6.283f
             balls += Ball(rnd.nextFloat() * w, rnd.nextFloat() * h, r,
                 kotlin.math.cos(angle) * speed, kotlin.math.sin(angle) * speed, paint)
@@ -81,6 +84,13 @@ class BokehView(ctx: Context) : View(ctx) {
             canvas.drawCircle(0f, 0f, b.r, b.paint)
             canvas.restore()
         }
-        if (running) postInvalidateDelayed(50)
+        if (running) postInvalidateDelayed(FRAME_MS)
+    }
+
+    private companion object {
+        /** 5 frames a second. */
+        const val FRAME_MS = 200L
+        /** A quarter of the original drift (which ran at 20 fps): the step per frame stays the same. */
+        const val SPEED = 0.25f
     }
 }

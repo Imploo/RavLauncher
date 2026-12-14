@@ -963,7 +963,7 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 29) label.paint.hinting = android.graphics.Paint.HINTING_OFF
             label.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             label.ellipsize = TextUtils.TruncateAt.MARQUEE
-            label.marqueeRepeatLimit = -1
+            label.marqueeRepeatLimit = 2 // then it rests: a scrolling title redraws the screen on every frame
             label.isHorizontalFadingEdgeEnabled = true
             label.isSelected = true
         }
