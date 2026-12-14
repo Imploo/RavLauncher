@@ -38,6 +38,19 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
+        <!-- red key: zoom in and out for a moment, so the TV scales a video that plays small again -->
+        <service
+            android:name=".ScaleFixService"
+            android:exported="true"
+            android:label="@string/scale_fix_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/scale_fix_service" />
+        </service>
         <!-- result of a self-update install session -->
         <receiver android:name=".Updater$InstallResult" android:exported="false" />
     </application>
