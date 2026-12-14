@@ -1,6 +1,7 @@
 package nl.tv.home
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -58,6 +59,11 @@ class MainActivity : Activity() {
             "org.droidtv.channels", "org.droidtv.contentexplorer", "org.droidtv.eum", "org.droidtv.playtv",
             "com.android.vending", "com.vewd.core.browserui", "flar2.homebutton", "com.softmedia.receiver.lite",
             "com.ionitech.airscreen", "nl.tv.probe",
+        )
+        /** Apps that wait in the background for something (casts, AirPlay, a key): never tidied away. */
+        val KEEP_RUNNING = setOf(
+            "nl.tv.ravcast", "com.softmedia.receiver.lite", "com.ionitech.airscreen", "flar2.homebutton",
+            "com.phorus.playfi.tv",
         )
     }
 
@@ -1151,7 +1157,20 @@ class MainActivity : Activity() {
         val pm = packageManager
         val intent = pm.getLeanbackLaunchIntentForPackage(pkg) ?: pm.getLaunchIntentForPackage(pkg)
         if (intent == null) { Log.w(TAG, "no launch intent for $pkg"); return }
-        try { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { Log.w(TAG, "launch $pkg", e) }
+        try { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); tidyOthers(pkg) } catch (e: Exception) { Log.w(TAG, "launch $pkg", e) }
+    }
+
+    /**
+     * Starting an app: the other apps' leftover background processes go (Amazon, Videoland, RavTube kept hundreds of
+     * MB after use, and the 2.8 GB TV swapped). Android only ends processes that are truly in the background: an app
+     * playing music, or holding a service, keeps running. RavCast stays: it waits for casts from the phone.
+     */
+    private fun tidyOthers(launched: String) {
+        val others = apps.map { it.pkg }.filter { it != launched && it != packageName && it !in KEEP_RUNNING }
+        io.execute {
+            val am = getSystemService(ActivityManager::class.java) ?: return@execute
+            for (p in others) try { am.killBackgroundProcesses(p) } catch (e: Exception) { Log.w(TAG, "tidy $p", e) }
+        }
     }
 
     /** Opens a program's intent_uri; falls back to just opening the app. */
@@ -1166,6 +1185,7 @@ class MainActivity : Activity() {
             if (intent.`package` == null && intent.component == null) intent.setPackage(pkg)
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
+            tidyOthers(pkg)
         } catch (e: ActivityNotFoundException) {
             Log.w(TAG, "no activity for $uri", e); launchApp(pkg)
         } catch (e: Exception) {
