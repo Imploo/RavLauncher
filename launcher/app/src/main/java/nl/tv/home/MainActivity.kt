@@ -430,13 +430,15 @@ class MainActivity : Activity() {
             main.post {
                 snapshot = snap
                 // Only redraw the panel when the user is not inside it (would steal focus).
-                if (currentFocus == null || !isInside(currentFocus!!, panel)) selectedPkg?.let { renderPanel(it) }
+                if (currentFocus == null || !isInside(currentFocus!!, panel)) selectedPkg?.let { renderPanel(it, gradual = true) }
             }
         }
     }
 
-    private fun reloadApps() {
+    /** Labels, banners and icons are loaded on the io thread (decoding them is slow); the tiles change on main. */
+    private fun reloadApps() = io.execute {
         val pm = packageManager
+        val order = savedOrder()
         val ris = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0)
         val list = ris.distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName != packageName }
@@ -445,12 +447,15 @@ class MainActivity : Activity() {
                 App(ai.packageName, ri.loadLabel(pm).toString(),
                     ai.loadBanner(pm) ?: ai.applicationInfo.loadBanner(pm), ri.loadIcon(pm))
             }
-            .sortedWith(compareBy<App> { savedOrder().indexOf(it.pkg).let { i -> if (i < 0) Int.MAX_VALUE else i } }
+            .sortedWith(compareBy<App> { order.indexOf(it.pkg).let { i -> if (i < 0) Int.MAX_VALUE else i } }
                 .thenBy { PREFERRED.indexOf(it.pkg).let { i -> if (i < 0) Int.MAX_VALUE else i } }
                 .thenBy { it.label.lowercase() })
-        if (list.map { it.pkg } == apps.map { it.pkg } && tileViews.isNotEmpty()) return
-        apps = list
-        buildTiles()
+        main.post {
+            if (list.map { it.pkg } == apps.map { it.pkg } && tileViews.isNotEmpty()) return@post
+            if (movingPkg != null) return@post  // don't rebuild under a tile being moved; the next resume catches up
+            apps = list
+            buildTiles()
+        }
     }
 
     // ---------------------------------------------------------------- tiles
@@ -638,7 +643,9 @@ class MainActivity : Activity() {
 
     private fun selectedTile(): View? = tileViews[selectedPkg]
 
-    private val renderSelected = Runnable { selectedPkg?.let { renderPanel(it) } }
+    /** True while the panel of a newly focused tile waits for its short pause. */
+    private var renderPending = false
+    private val renderSelected = Runnable { renderPending = false; selectedPkg?.let { renderPanel(it, gradual = true) } }
 
     private fun selectTile(pkg: String) {
         if (pkg == selectedPkg) return
@@ -649,21 +656,58 @@ class MainActivity : Activity() {
         }
         showTitle(labelOf(pkg))
         main.removeCallbacks(renderSelected)
+        renderPending = true
         main.postDelayed(renderSelected, 180)
     }
 
     // ---------------------------------------------------------------- panel
 
-    private fun firstPanelFocusable(): View? = panelRows.firstOrNull()?.getChildAt(0)
+    /** Going into the panel: build whatever is still pending first, so its rows are all there. */
+    private fun firstPanelFocusable(): View? {
+        finishPanel()
+        return panelRows.firstOrNull()?.getChildAt(0)
+    }
+
+    /**
+     * Panel building, one row per step. While you browse the app list the steps run one per frame, so a key
+     * press is never stuck behind a whole panel of posters being built; anything else builds it at once.
+     */
+    private val panelSteps = ArrayDeque<() -> Unit>()
+    private val nextPanelStep = object : Runnable {
+        override fun run() {
+            panelSteps.removeFirstOrNull()?.invoke()
+            if (panelSteps.isNotEmpty()) panel.postOnAnimation(this)
+        }
+    }
+
+    private fun panelStep(block: () -> Unit) { panelSteps.addLast(block) }
+
+    private fun finishPanel() {
+        if (renderPending) {
+            main.removeCallbacks(renderSelected)
+            renderPending = false
+            selectedPkg?.let { renderPanel(it) }
+        }
+        panel.removeCallbacks(nextPanelStep)
+        while (panelSteps.isNotEmpty()) panelSteps.removeFirst().invoke()
+    }
 
     /** Focusable rows of the panel, top to bottom. Each row's direct children are its items. */
     private val panelRows = ArrayList<LinearLayout>()
 
-    private fun renderPanel(pkg: String) {
+    /** Rebuilds the panel for [pkg]: at once, or [gradual]ly (one row per frame). */
+    private fun renderPanel(pkg: String, gradual: Boolean = false) {
+        panelSteps.clear()
+        panel.removeCallbacks(nextPanelStep)
         if (movingRow != null && movingRow?.first != pkg) movingRow = null
         panel.removeAllViews()
         panelRows.clear()
         panelScroll.glide.jump(0)
+        queuePanel(pkg)
+        if (gradual) nextPanelStep.run() else finishPanel()
+    }
+
+    private fun queuePanel(pkg: String) {
         if (pkg == HOME) {
             addMix()
             return
@@ -717,11 +761,11 @@ class MainActivity : Activity() {
     }
 
     private fun addGrid(title: String, cards: List<Card>, max: Int = GRID_MAX) {
-        cards.take(max).chunked(GRID_COLS).forEachIndexed { i, chunk ->
+        cards.take(max).chunked(GRID_COLS).forEachIndexed { i, chunk -> panelStep {
             val row = newRow()
             chunk.forEach { c -> row.addView(makeCard(c), LinearLayout.LayoutParams(dp(CARD_W), -2).apply { marginEnd = dp(GUTTER) }) }
             panel.addView(section(row, if (i == 0) title else null), LinearLayout.LayoutParams(-1, -2))
-        }
+        } }
     }
 
     private class Card(val title: String, val poster: String?, val progress: Float, val badge: String? = null, val onClick: () -> Unit) {
@@ -786,7 +830,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun addRow(title: String, cards: List<Card>, pkg: String? = null, key: String? = null) {
+    private fun addRow(title: String, cards: List<Card>, pkg: String? = null, key: String? = null) = panelStep {
         val row = newRow()
         val scroller = SlotScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -1016,13 +1060,13 @@ class MainActivity : Activity() {
     }
 
     private fun addDrawer(list: List<App>, title: String?) {
-        list.chunked(6).forEachIndexed { i, chunk ->
+        list.chunked(6).forEachIndexed { i, chunk -> panelStep {
             val row = newRow()
             chunk.forEach { app ->
                 row.addView(makeDrawerItem(app), LinearLayout.LayoutParams(dp(TILE_W), dp(TILE_H)).apply { marginEnd = dp(16) })
             }
             panel.addView(section(row, if (i == 0) title else null), LinearLayout.LayoutParams(-1, -2))
-        }
+        } }
     }
 
     private fun makeDrawerItem(app: App): View {
